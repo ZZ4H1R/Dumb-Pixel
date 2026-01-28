@@ -1,0 +1,28 @@
+<!-- MAIN MENU -->
+<div class="menu active" id="mainMenu">
+  <h1>DumbPixel</h1>
+  <div class="characters">
+    <div class="character" data-char="fly">🪰</div>
+    <div class="character" data-char="ant">🐜</div>
+    <div class="character" data-char="worm">🪱</div>
+  </div>
+  <button id="startBtn" disabled>Start Game</button>
+  <p style="color:#ff33c4; font-weight:bold; margin-top:20px;">by Z4H1R</p>
+</div>
+
+<!-- GAME SCREEN -->
+<div class="game-screen" id="gameScreen">
+  <div class="score-lives">
+    <div>Score: <span id="score">0</span></div>
+    <div>Lives: <span id="lives">3</span></div>
+    <div>Level: <span id="level">1</span></div>
+  </div>
+  <canvas id="gameCanvas" width="600" height="400"></canvas>
+</div>
+
+<!-- END SCREEN -->
+<div class="end-screen" id="endScreen">
+  <h2 id="endTitle"></h2>
+  <p id="endMessage"></p>
+  <button id="restartBtn">Play Again</button>
+</div>

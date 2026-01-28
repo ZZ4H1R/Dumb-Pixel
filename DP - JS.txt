@@ -1,0 +1,275 @@
+// ==== VARIABLES ====
+let selectedCharacter = null;
+let canMove = false;
+let score = 0, lives = 3, level = 1;
+let timeLeft = 90;
+let gameInterval, timerInterval;
+let spiderMoveCounter = 0; // spider movement counter
+
+const characters = document.querySelectorAll('.character');
+const startBtn = document.getElementById('startBtn');
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const TILE = 40;
+const ROWS = 10;
+const COLS = 15;
+
+// ==== FULLY CONNECTED MAP ====
+const MAP = [
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  [0,1,1,1,1,1,1,1,1,1,1,1,1,1,0],
+  [0,1,0,0,1,0,1,0,1,0,1,0,1,1,0],
+  [0,1,1,1,1,0,1,1,1,0,1,1,1,1,0],
+  [0,1,0,1,0,0,1,0,0,0,1,0,1,1,0],
+  [0,1,1,1,1,1,1,1,1,1,1,1,1,1,0],
+  [0,1,0,1,0,1,0,1,0,1,0,1,0,1,0],
+  [0,1,1,1,1,1,1,1,1,1,1,1,1,1,0],
+  [0,1,0,1,0,0,1,0,0,0,1,0,1,1,0],
+  [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+];
+
+let player = { row:1, col:1, size:TILE-5 };
+let spider = { row:8, col:13, size:TILE-5 };
+
+const ingredientList = ["🍅","🥛","🧅","🍞","🧀","🌽"];
+let ingredients = [];
+
+// ==== CHARACTER SELECTION & MENU ====
+characters.forEach(char => {
+  char.addEventListener('click', () => {
+    characters.forEach(c => c.classList.remove('selected'));
+    char.classList.add('selected');
+    selectedCharacter = char.dataset.char;
+    startBtn.disabled = false;
+  });
+});
+
+startBtn.addEventListener('click', () => {
+  if (!selectedCharacter) return;
+  characters.forEach(c => c.style.pointerEvents = 'none');
+  startBtn.disabled = true;
+
+  document.getElementById('mainMenu').classList.remove('active');
+  document.getElementById('gameScreen').classList.add('active');
+
+  startGame();
+});
+
+document.getElementById('restartBtn').addEventListener('click', () => {
+  document.getElementById('endScreen').classList.remove('active');
+  document.getElementById('mainMenu').classList.add('active');
+
+  characters.forEach(c => {
+    c.classList.remove('selected');
+    c.style.pointerEvents = 'auto';
+  });
+  selectedCharacter = null;
+  startBtn.disabled = true;
+});
+
+// ==== HELPER FUNCTIONS ====
+function getReachableTiles(startRow, startCol){
+  let visited = Array.from({length:ROWS},()=>Array(COLS).fill(false));
+  let queue = [{row:startRow,col:startCol}];
+  let reachable=[];
+  while(queue.length){
+    let {row,col}=queue.shift();
+    if(visited[row][col]) continue;
+    visited[row][col]=true;
+    reachable.push({row,col});
+    [[0,1],[1,0],[0,-1],[-1,0]].forEach(d=>{
+      let nr=row+d[0], nc=col+d[1];
+      if(nr>=0&&nr<ROWS && nc>=0&&nc<COLS && MAP[nr][nc]===1 && !visited[nr][nc]){
+        queue.push({row:nr,col:nc});
+      }
+    });
+  }
+  return reachable;
+}
+
+function spawnIngredient(){
+  const reachable = getReachableTiles(player.row,player.col);
+  while(true){
+    const tile = reachable[Math.floor(Math.random()*reachable.length)];
+    const emoji = ingredientList[Math.floor(Math.random()*ingredientList.length)];
+    if(!ingredients.some(i=>i.row===tile.row && i.col===tile.col)){
+      ingredients.push({row:tile.row,col:tile.col,emoji,collected:false});
+      break;
+    }
+  }
+}
+
+// ==== START GAME & COUNTDOWN ====
+function startGame(){
+  score=0; lives=3; level=1; ingredients=[];
+  player.row=1; player.col=1;
+  spider.row=8; spider.col=13;
+  spawnIngredient();
+  document.getElementById('score').textContent=score;
+  document.getElementById('lives').textContent=lives;
+  document.getElementById('level').textContent=level;
+
+  timeLeft = 90;
+  document.getElementById('timer')?.remove();
+  const timerDiv = document.createElement('div');
+  timerDiv.id='timer';
+  timerDiv.style.position='absolute';
+  timerDiv.style.top='20px';
+  timerDiv.style.left='50%';
+  timerDiv.style.transform='translateX(-50%)';
+  timerDiv.style.fontSize='30px';
+  timerDiv.style.color='#ff33c4';
+  document.body.appendChild(timerDiv);
+  timerDiv.textContent = `Time: 1:30`;
+
+  // Countdown 3..2..1..GO!
+  let count=3;
+  ctx.textAlign="center"; ctx.font="40px Arial";
+
+  const countdown = setInterval(()=>{
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    draw();
+    ctx.fillStyle="#ff33c4"; // pink
+    if(count>0){
+      ctx.fillText("Go cook your dumb pizza!",canvas.width/2,canvas.height/2-40);
+      ctx.fillText(count,canvas.width/2,canvas.height/2+10);
+    } else if(count===0){
+      ctx.fillText("GO!",canvas.width/2,canvas.height/2);
+    } else {
+      clearInterval(countdown);
+      canMove=true;
+      startTimer();
+      gameInterval = setInterval(gameLoop,1000/60);
+    }
+    count--;
+  },1000);
+}
+
+// ==== TIMER ====
+function startTimer(){
+  timerInterval = setInterval(()=>{
+    timeLeft--;
+    const timerDiv = document.getElementById('timer');
+    timerDiv.textContent = `Time: ${Math.floor(timeLeft/60)}:${(timeLeft%60).toString().padStart(2,'0')}`;
+    if(timeLeft<=0){
+      clearInterval(timerInterval);
+      endGame(false);
+    }
+  },1000);
+}
+
+// ==== GAME LOOP ====
+function gameLoop(){ update(); draw(); }
+
+// ==== UPDATE FUNCTION ====
+function update(){
+  // Spider chases player at same speed for all levels
+  spiderMoveCounter++;
+  if(spiderMoveCounter >= 15){ // ~4 moves/sec
+    spiderMoveCounter = 0;
+    const nextMove = getNextSpiderMove(spider.row, spider.col, player.row, player.col);
+    if(nextMove){
+      spider.row = nextMove.row;
+      spider.col = nextMove.col;
+    }
+  }
+
+  // Collision with spider
+  if(player.row===spider.row && player.col===spider.col){
+    lives--; player.row=1; player.col=1; spider.row=8; spider.col=13;
+    document.getElementById('lives').textContent=lives;
+    if(lives<=0) endGame(false);
+  }
+
+  // Ingredient collection
+  ingredients.forEach(ing=>{
+    if(!ing.collected && player.row===ing.row && player.col===ing.col){
+      ing.collected=true; score+=10;
+      document.getElementById('score').textContent=score;
+      spawnIngredient();
+      if(score>=60 && level<3){ level++; document.getElementById('level').textContent=level; }
+      if(score>=180) endGame(true);
+    }
+  });
+}
+
+// ==== SPIDER PATHFINDING ====
+function getNextSpiderMove(sr,sc,tr,tc){
+  let visited = Array.from({length:ROWS},()=>Array(COLS).fill(false));
+  let queue = [{row:sr,col:sc,path:[]}];
+  while(queue.length){
+    let {row,col,path}=queue.shift();
+    if(row===tr && col===tc) return path[0];
+    if(visited[row][col]) continue;
+    visited[row][col]=true;
+    [[0,1],[1,0],[0,-1],[-1,0]].forEach(d=>{
+      let nr=row+d[0], nc=col+d[1];
+      if(nr>=0 && nr<ROWS && nc>=0 && nc<COLS && MAP[nr][nc]===1 && !visited[nr][nc]){
+        queue.push({row:nr, col:nc, path:[...path,{row:nr,col:nc}]});
+      }
+    });
+  }
+  return null;
+}
+
+// ==== DRAW FUNCTION ====
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Map
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      ctx.fillStyle = MAP[r][c]===1?"#a0e7e5":"#555";
+      ctx.fillRect(c*TILE,r*TILE,TILE,TILE);
+    }
+  }
+
+  // Ingredients
+  ingredients.forEach(ing=>{
+    if(!ing.collected){ ctx.font="30px Arial"; ctx.fillText(ing.emoji, ing.col*TILE+5, ing.row*TILE+30);}
+  });
+
+  // Player
+  ctx.font=player.size+"px Arial";
+  ctx.fillText(selectedCharacter==="fly"?"🪰":selectedCharacter==="ant"?"🐜":"🪱", player.col*TILE+5, player.row*TILE+30);
+
+  // Spider
+  ctx.font=spider.size+"px Arial";
+  ctx.fillText("🕷️", spider.col*TILE+5, spider.row*TILE+30);
+}
+
+// ==== PLAYER CONTROLS ====
+document.addEventListener('keydown', e=>{
+  if(!canMove) return;
+  let newRow=player.row,newCol=player.col;
+  if(e.code==="ArrowUp") newRow--;
+  if(e.code==="ArrowDown") newRow++;
+  if(e.code==="ArrowLeft") newCol--;
+  if(e.code==="ArrowRight") newCol++;
+  if(newRow>=0&&newRow<ROWS&&newCol>=0&&newCol<COLS&&MAP[newRow][newCol]===1){
+    player.row=newRow; player.col=newCol;
+  }
+});
+
+// ==== END GAME ====
+function endGame(win){
+  clearInterval(gameInterval);
+  clearInterval(timerInterval);
+  canMove=false;
+  document.getElementById('gameScreen').classList.remove('active');
+  document.getElementById('endScreen').classList.add('active');
+  document.getElementById('endTitle').textContent = win ? "Not so dumb, hungry? 🌈" : "Too dumb to be hungry 💀";
+  document.getElementById('endMessage').textContent = `Your score: ${score}`;
+
+  if(win){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(let i=0;i<30;i++){
+      let x=Math.random()*(canvas.width-30);
+      let y=Math.random()*(canvas.height-30);
+      ctx.font="30px Arial";
+      ctx.fillText("🍕",x,y);
+    }
+  }
+}
